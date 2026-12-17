@@ -1,59 +1,26 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Portal de Calificaciones</title>
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f4f6fa;
-  color: #14233e;
-}
-header {
-  background: #14233e;
-  color: white;
-  padding: 30px 15px;
-  text-align: center;
-  border-bottom: 5px solid #c9a34e;
-}
-h1 { margin: 10px 0; }
-main {
-  padding: 20px;
-  max-width: 1100px;
-  margin: auto;
-}
-.menu {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 15px;
-}
-button {
-  background: white;
-  color: #14233e;
-  border: 1px solid #c9a34e;
-  border-radius: 12px;
-  padding: 25px 10px;
-  font-size: 16px;
-  cursor: pointer;
-  box-shadow: 0 3px 8px #00000010;
-}
-button:hover {
-  background: #14233e;
-  color: white;
-}
-.icono {
-  font-size: 32px;
-  display: block;
-  margin-bottom: 12px;
-}
-footer {
-  text-align: center;
-  padding: 25px;
-  color: #666;
-}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4f6fa;color:#14233e}
+header{background:#14233e;color:white;text-align:center;padding:25px;border-bottom:4px solid #c6a15b}
+main{max-width:1200px;margin:auto;padding:20px}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px}
+button{cursor:pointer;border:0;border-radius:9px;padding:12px;background:#14233e;color:white;font-size:15px}
+.menu button{background:white;color:#14233e;border:1px solid #c6a15b;min-height:105px}
+.menu span{display:block;font-size:30px;margin-bottom:10px}
+section{background:white;padding:20px;border-radius:12px;margin-top:20px}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 14px;border:1px solid #bbc2ce;border-radius:6px;font-size:16px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}
+th{background:#14233e;color:white}
+.tabla{overflow-x:auto}
+.aviso{background:#fff4d8;padding:12px;border-radius:8px}
+footer{text-align:center;padding:20px;color:#666}
 </style>
 </head>
 <body>
@@ -65,35 +32,124 @@ footer {
 <main>
 <h2>Bienvenida, maestra</h2>
 <p>Panel de control docente</p>
-<div class="menu" id="menu"></div>
-<p id="estado" role="status">Versión inicial del portal.</p>
+<p class="aviso">Versión de prueba. Utilizar únicamente datos ficticios.</p>
+<div class="menu">
+<button onclick="abrir('alumnos')"><span>👥</span>Alumnos</button>
+<button onclick="abrir('grupos')"><span>🏫</span>Grados y grupos</button>
+<button onclick="abrir('materias')"><span>📚</span>Asignaturas</button>
+<button onclick="abrir('notas')"><span>📝</span>Calificaciones</button>
+<button onclick="abrir('asistencia')"><span>📅</span>Asistencias</button>
+<button onclick="abrir('trimestres')"><span>📋</span>Trimestres</button>
+<button onclick="abrir('bitacora')"><span>📒</span>Bitácora docente</button>
+<button onclick="abrir('reportes')"><span>📊</span>Reportes</button>
+<button onclick="exportar()"><span>📥</span>Exportar datos</button>
+<button onclick="abrir('respaldos')"><span>💾</span>Respaldos</button>
+</div>
+<section id="panel" hidden></section>
 </main>
-<footer>Portal educativo | Secundaria</footer>
+<footer>Portal docente | Versión de prueba</footer>
 <script>
-const modulos = [
-["👥","Alumnos"],
-["🏫","Grados y grupos"],
-["📚","Asignaturas"],
-["📝","Calificaciones"],
-["📅","Asistencias"],
-["📋","Trimestres"],
-["📒","Bitácora docente"],
-["📊","Reportes"],
-["📥","Exportar datos"],
-["💾","Respaldos"]
-];
-modulos.forEach(([icono,nombre]) => {
-  const boton = document.createElement("button");
-  const simbolo = document.createElement("span");
-  simbolo.className = "icono";
-  simbolo.textContent = icono;
-  boton.append(simbolo,nombre);
-  boton.onclick = () => {
-    document.getElementById("estado").textContent =
-      nombre + ": módulo pendiente de configuración.";
-  };
-  document.getElementById("menu").append(boton);
-});
+const panel=document.getElementById('panel');
+const materias=['Geografía','Historia','Formación Cívica y Ética'];
+let datos={alumnos:[],notas:[],asistencia:[],bitacora:[]};
+try{
+const guardado=localStorage.getItem('portalDemo');
+if(guardado)datos=JSON.parse(guardado);
+}catch(e){}
+function guardar(){
+try{
+localStorage.setItem('portalDemo',JSON.stringify(datos));
+}catch(e){alert('No se pudo guardar en el navegador.');}
+}
+function escapar(s){
+return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function opciones(lista){
+return lista.map(x=>'<option>'+escapar(x)+'</option>').join('');
+}
+function valor(id){return document.getElementById(id).value.trim();}
+function tabla(enc,filas){
+return '<div class="tabla"><table><tr>'+enc.map(x=>'<th>'+escapar(x)+'</th>').join('')+'</tr>'+filas.map(f=>'<tr>'+f.map(x=>'<td>'+escapar(x)+'</td>').join('')+'</tr>').join('')+'</table></div>';
+}
+function abrir(tipo){
+panel.hidden=false;
+let contenido='';
+const alumnos=opciones(datos.alumnos.map(a=>a.nombre));
+const selector='<label>Alumno</label><select id="alumno">'+alumnos+'</select>';
+const materia='<label>Asignatura</label><select id="materia">'+opciones(materias)+'</select>';
+const trimestre='<label>Trimestre</label><select id="trimestre">'+opciones(['1','2','3'])+'</select>';
+switch(tipo){
+case 'alumnos':
+contenido='<h2>Registro de alumnos</h2><label>Nombre ficticio</label><input id="nombre"><label>Grado</label><select id="grado">'+opciones(['1°','2°','3°'])+'</select><label>Grupo</label><input id="grupo" placeholder="Ejemplo: A"><button onclick="agregarAlumno()">Guardar alumno</button><h3>Lista de alumnos</h3>'+tabla(['Nombre','Grado','Grupo'],datos.alumnos.map(a=>[a.nombre,a.grado,a.grupo]));
+break;
+case 'grupos':
+contenido='<h2>Grados y grupos</h2>'+tabla(['Grado','Grupo','Alumno'],datos.alumnos.map(a=>[a.grado,a.grupo,a.nombre]));
+break;
+case 'materias':
+contenido='<h2>Asignaturas</h2>'+tabla(['Asignatura','Grados'],[['Geografía','1°'],['Historia','1° y 2°'],['Formación Cívica y Ética','1°, 2° y 3°']]);
+break;
+case 'notas':
+contenido='<h2>Registro de calificaciones</h2>'+selector+materia+trimestre+'<label>Calificación (0 a 10)</label><input id="nota" type="number" min="0" max="10" step="0.1"><button onclick="agregarNota()">Guardar calificación</button><h3>Calificaciones registradas</h3>'+tabla(['Alumno','Materia','Trimestre','Nota'],datos.notas.map(n=>[n.alumno,n.materia,n.trimestre,n.nota]));
+break;
+case 'asistencia':
+contenido='<h2>Control de asistencias</h2>'+selector+materia+'<label>Fecha</label><input type="date" id="fecha"><label>Estado</label><select id="estado">'+opciones(['Presente','Falta','Retardo','Justificada'])+'</select><button onclick="agregarAsistencia()">Guardar asistencia</button><h3>Registros</h3>'+tabla(['Alumno','Materia','Fecha','Estado'],datos.asistencia.map(a=>[a.alumno,a.materia,a.fecha,a.estado]));
+break;
+case 'trimestres':
+contenido='<h2>Trimestres</h2>'+tabla(['Periodo','Calificaciones registradas'],['1','2','3'].map(t=>['Trimestre '+t,datos.notas.filter(n=>n.trimestre===t).length]));
+break;
+case 'bitacora':
+contenido='<h2>Bitácora docente</h2><label>Fecha</label><input type="date" id="fecha"><label>Observaciones ficticias</label><textarea id="observacion"></textarea><button onclick="agregarBitacora()">Guardar observación</button><h3>Observaciones</h3>'+tabla(['Fecha','Observación'],datos.bitacora.map(b=>[b.fecha,b.texto]));
+break;
+case 'reportes':
+contenido='<h2>Reporte académico</h2><p>Alumnos registrados: '+datos.alumnos.length+'</p>'+tabla(['Alumno','Promedio general','Faltas'],datos.alumnos.map(a=>{
+const notas=datos.notas.filter(n=>n.alumno===a.nombre);
+const promedio=notas.length?(notas.reduce((s,n)=>s+n.nota,0)/notas.length).toFixed(2):'Sin notas';
+return [a.nombre,promedio,datos.asistencia.filter(x=>x.alumno===a.nombre&&x.estado==='Falta').length];
+}));
+break;
+case 'respaldos':
+contenido='<h2>Respaldos</h2><p>Los datos de prueba se guardan en este navegador. Puedes descargar una copia.</p><button onclick="exportar()">Descargar respaldo JSON</button>';
+break;
+}
+panel.innerHTML=contenido;
+panel.scrollIntoView({behavior:'smooth'});
+}
+function agregarAlumno(){
+const nombre=valor('nombre'),grupo=valor('grupo');
+if(!nombre||!grupo)return alert('Completa los datos.');
+if(datos.alumnos.some(a=>a.nombre===nombre))return alert('Usa un nombre ficticio diferente.');
+datos.alumnos.push({nombre,grado:valor('grado'),grupo});
+guardar();abrir('alumnos');
+}
+function agregarNota(){
+const alumno=valor('alumno'),texto=valor('nota'),nota=Number(texto);
+if(!alumno||!texto||!Number.isFinite(nota)||nota<0||nota>10)return alert('Verifica los datos.');
+const materia=valor('materia'),trimestre=valor('trimestre');
+datos.notas=datos.notas.filter(n=>!(n.alumno===alumno&&n.materia===materia&&n.trimestre===trimestre));
+datos.notas.push({alumno,materia,trimestre,nota});
+guardar();abrir('notas');
+}
+function agregarAsistencia(){
+const alumno=valor('alumno'),fecha=valor('fecha'),materia=valor('materia');
+if(!alumno||!fecha)return alert('Completa los datos.');
+datos.asistencia=datos.asistencia.filter(a=>!(a.alumno===alumno&&a.fecha===fecha&&a.materia===materia));
+datos.asistencia.push({alumno,fecha,materia,estado:valor('estado')});
+guardar();abrir('asistencia');
+}
+function agregarBitacora(){
+const fecha=valor('fecha'),texto=valor('observacion');
+if(!fecha||!texto)return alert('Completa los datos.');
+datos.bitacora.push({fecha,texto});
+guardar();abrir('bitacora');
+}
+function exportar(){
+const archivo=new Blob([JSON.stringify(datos,null,2)],{type:'application/json'});
+const enlace=document.createElement('a');
+enlace.href=URL.createObjectURL(archivo);
+enlace.download='respaldo-portal.json';
+enlace.click();
+setTimeout(()=>URL.revokeObjectURL(enlace.href),1000);
+}
 </script>
 </body>
 </html>
