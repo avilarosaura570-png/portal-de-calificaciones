@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -6,11 +6,13 @@
 <title>Portal de Calificaciones</title>
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;font-family:Arial,sans-serif;background:#f4f6fa;color:#14233e}
 header{background:#14233e;color:white;text-align:center;padding:25px;border-bottom:4px solid #c6a15b}
 main{max-width:1200px;margin:auto;padding:20px}
 .menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:14px}
 button{cursor:pointer;border:0;border-radius:9px;padding:12px;background:#14233e;color:white;font-size:15px}
+button:disabled{opacity:.5;cursor:wait}
 .menu button{background:white;color:#14233e;border:1px solid #c6a15b;min-height:105px}
 .menu span{display:block;font-size:30px;margin-bottom:10px}
 section{background:white;padding:20px;border-radius:12px;margin-top:20px}
@@ -21,18 +23,39 @@ th{background:#14233e;color:white}
 .tabla{overflow-x:auto}
 .aviso{background:#fff4d8;padding:12px;border-radius:8px}
 footer{text-align:center;padding:20px;color:#666}
+#acceso{max-width:420px;margin:30px auto;padding:25px}
+#estado{background:#edf3f9;padding:12px;border-radius:8px}
+#salir{background:#8b3030}
 </style>
 </head>
 <body>
+
 <header>
 <h1>Portal de Calificaciones</h1>
 <p>Lic. Deyaneira Rosaura López Ávila</p>
 <p>Gestión y seguimiento académico</p>
 </header>
-<main>
+
+<section id="acceso">
+<h2>Bienvenida, maestra</h2>
+<p>Acceso exclusivo docente</p>
+<form id="formAcceso">
+<label for="correo">Correo electrónico</label>
+<input id="correo" type="email" autocomplete="username" required>
+<label for="clave">Contraseña</label>
+<input id="clave" type="password" autocomplete="current-password" required>
+<button id="entrar" type="submit" disabled>Iniciar sesión</button>
+</form>
+<p id="mensaje" role="status">Conectando con Firebase...</p>
+</section>
+
+<main id="principal" hidden>
 <h2>Bienvenida, maestra</h2>
 <p>Panel de control docente</p>
+<button id="salir">Cerrar sesión</button>
+<p id="estado" role="status"></p>
 <p class="aviso">Versión de prueba. Utilizar únicamente datos ficticios.</p>
+
 <div class="menu">
 <button onclick="abrir('alumnos')"><span>👥</span>Alumnos</button>
 <button onclick="abrir('grupos')"><span>🏫</span>Grados y grupos</button>
@@ -45,111 +68,357 @@ footer{text-align:center;padding:20px;color:#666}
 <button onclick="exportar()"><span>📥</span>Exportar datos</button>
 <button onclick="abrir('respaldos')"><span>💾</span>Respaldos</button>
 </div>
+
 <section id="panel" hidden></section>
 </main>
+
 <footer>Portal docente | Versión de prueba</footer>
-<script>
-const panel=document.getElementById('panel');
-const materias=['Geografía','Historia','Formación Cívica y Ética'];
-let datos={alumnos:[],notas:[],asistencia:[],bitacora:[]};
-try{
-const guardado=localStorage.getItem('portalDemo');
-if(guardado)datos=JSON.parse(guardado);
-}catch(e){}
-function guardar(){
-try{
-localStorage.setItem('portalDemo',JSON.stringify(datos));
-}catch(e){alert('No se pudo guardar en el navegador.');}
+
+<script type="module">
+
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+import {getFirestore,doc,onSnapshot,runTransaction} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig={
+apiKey:"AIzaSyC2uUo03ZaquKdLgWy1RBL3t0cu30Camnw",
+authDomain:"portal-de-calificaciones-f5504.firebaseapp.com",
+projectId:"portal-de-calificaciones-f5504",
+storageBucket:"portal-de-calificaciones-f5504.firebasestorage.app",
+messagingSenderId:"772527440116",
+appId:"1:772527440116:web:769eb1c561f96dd2bc5ea1"
+};
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+const uidPermitido="VluJm7HKYngi9FQws4LYGrednVr2";
+
+const el=id=>document.getElementById(id);
+const panel=el("panel");
+const materias=["Geografía","Historia","Formación Cívica y Ética"];
+
+const vacio=()=>({
+alumnos:[],
+notas:[],
+asistencia:[],
+bitacora:[]
+});
+
+let datos=vacio();
+let referencia=null;
+let cancelar=null;
+let ocupado=false;
+let conectado=false;
+let version=0;
+let sesion=0;
+
+function autorizado(){
+return auth.currentUser?.uid===uidPermitido&&referencia!==null&&!el("principal").hidden;
 }
+
+el("formAcceso").onsubmit=async e=>{
+e.preventDefault();
+el("entrar").disabled=true;
+el("mensaje").textContent="Verificando acceso...";
+try{
+await setPersistence(auth,browserSessionPersistence);
+await signInWithEmailAndPassword(auth,el("correo").value.trim(),el("clave").value);
+}catch(error){
+el("mensaje").textContent="No se pudo iniciar sesión. Verifica tu correo, contraseña y conexión.";
+}finally{
+el("clave").value="";
+el("entrar").disabled=false;
+}
+};
+
+el("salir").onclick=async()=>{
+if(ocupado)return;
+try{
+await signOut(auth);
+}catch(error){
+alert("No se pudo cerrar sesión. Intenta nuevamente.");
+}
+};
+
+onAuthStateChanged(auth,async usuario=>{
+const actual=++sesion;
+if(cancelar)cancelar();
+cancelar=null;
+referencia=null;
+conectado=false;
+datos=vacio();
+version=0;
+panel.innerHTML="";
+panel.hidden=true;
+el("principal").hidden=true;
+el("acceso").hidden=false;
+el("entrar").disabled=false;
+
+if(!usuario){
+el("mensaje").textContent="Introduce tus datos de acceso.";
+return;
+}
+
+if(usuario.uid!==uidPermitido){
+await signOut(auth);
+el("mensaje").textContent="Cuenta no autorizada.";
+return;
+}
+
+el("mensaje").textContent="Cargando registros...";
+referencia=doc(db,"portales",usuario.uid);
+
+cancelar=onSnapshot(referencia,{includeMetadataChanges:true},registro=>{
+if(actual!==sesion)return;
+
+if(registro.metadata.fromCache||registro.metadata.hasPendingWrites){
+conectado=false;
+el("estado").textContent="Esperando conexión con Firebase...";
+return;
+}
+
+conectado=true;
+const contenido=registro.data()||{};
+datos=contenido.datos||vacio();
+version=contenido.version||0;
+el("acceso").hidden=true;
+el("principal").hidden=false;
+el("estado").textContent="Conectado con Firebase. Datos sincronizados.";
+
+},error=>{
+if(actual!==sesion)return;
+conectado=false;
+datos=vacio();
+referencia=null;
+panel.innerHTML="";
+panel.hidden=true;
+el("principal").hidden=true;
+el("acceso").hidden=false;
+el("mensaje").textContent="No se pudo acceder a los registros. Verifica los permisos de Firebase.";
+});
+});
+
+async function guardar(tipo,modificar){
+if(!autorizado()||ocupado)return;
+if(!conectado)return alert("No hay conexión confirmada con Firebase.");
+
+ocupado=true;
+const actual=sesion;
+const ref=referencia;
+const versionInicial=version;
+const copia=JSON.parse(JSON.stringify(datos));
+
+try{
+modificar(copia);
+}catch(error){
+ocupado=false;
+return alert(error.message);
+}
+
+el("estado").textContent="Guardando en Firebase...";
+el("principal").querySelectorAll("button").forEach(b=>b.disabled=true);
+
+try{
+await runTransaction(db,async transaccion=>{
+const registro=await transaccion.get(ref);
+const v=registro.data()?.version||0;
+if(v!==versionInicial){
+throw new Error("Los datos cambiaron en otro dispositivo. Recarga el portal.");
+}
+transaccion.set(ref,{
+datos:copia,
+version:v+1
+});
+});
+
+if(actual!==sesion)return;
+
+if(version<=versionInicial+1){
+datos=copia;
+version=versionInicial+1;
+}
+
+el("estado").textContent="Registro guardado correctamente.";
+window.abrir(tipo);
+
+}catch(error){
+if(actual===sesion){
+el("estado").textContent="No se guardaron los cambios.";
+alert("No se pudo guardar. Verifica tu conexión y recarga el portal.");
+}
+}finally{
+ocupado=false;
+el("principal").querySelectorAll("button").forEach(b=>b.disabled=false);
+}
+}
+
 function escapar(s){
-return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+return String(s).replace(/[&<>"']/g,c=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+}[c]));
 }
+
 function opciones(lista){
-return lista.map(x=>'<option>'+escapar(x)+'</option>').join('');
+return lista.map(x=>"<option>"+escapar(x)+"</option>").join("");
 }
-function valor(id){return document.getElementById(id).value.trim();}
+
+function valor(id){
+return el(id).value.trim();
+}
+
 function tabla(enc,filas){
-return '<div class="tabla"><table><tr>'+enc.map(x=>'<th>'+escapar(x)+'</th>').join('')+'</tr>'+filas.map(f=>'<tr>'+f.map(x=>'<td>'+escapar(x)+'</td>').join('')+'</tr>').join('')+'</table></div>';
+return '<div class="tabla"><table><tr>'+
+enc.map(x=>"<th>"+escapar(x)+"</th>").join("")+
+"</tr>"+
+filas.map(f=>"<tr>"+f.map(x=>"<td>"+escapar(x)+"</td>").join("")+"</tr>").join("")+
+"</table></div>";
 }
-function abrir(tipo){
+
+window.abrir=function(tipo){
+if(!autorizado())return;
+
 panel.hidden=false;
-let contenido='';
+let contenido="";
+
 const alumnos=opciones(datos.alumnos.map(a=>a.nombre));
+
 const selector='<label>Alumno</label><select id="alumno">'+alumnos+'</select>';
+
 const materia='<label>Asignatura</label><select id="materia">'+opciones(materias)+'</select>';
-const trimestre='<label>Trimestre</label><select id="trimestre">'+opciones(['1','2','3'])+'</select>';
+
+const trimestre='<label>Trimestre</label><select id="trimestre">'+opciones(["1","2","3"])+'</select>';
+
 switch(tipo){
-case 'alumnos':
-contenido='<h2>Registro de alumnos</h2><label>Nombre ficticio</label><input id="nombre"><label>Grado</label><select id="grado">'+opciones(['1°','2°','3°'])+'</select><label>Grupo</label><input id="grupo" placeholder="Ejemplo: A"><button onclick="agregarAlumno()">Guardar alumno</button><h3>Lista de alumnos</h3>'+tabla(['Nombre','Grado','Grupo'],datos.alumnos.map(a=>[a.nombre,a.grado,a.grupo]));
+
+case "alumnos":
+contenido='<h2>Registro de alumnos</h2><label>Nombre ficticio</label><input id="nombre"><label>Grado</label><select id="grado">'+opciones(["1°","2°","3°"])+'</select><label>Grupo</label><input id="grupo" placeholder="Ejemplo: A"><button onclick="agregarAlumno()">Guardar alumno</button><h3>Lista de alumnos</h3>'+tabla(["Nombre","Grado","Grupo"],datos.alumnos.map(a=>[a.nombre,a.grado,a.grupo]));
 break;
-case 'grupos':
-contenido='<h2>Grados y grupos</h2>'+tabla(['Grado','Grupo','Alumno'],datos.alumnos.map(a=>[a.grado,a.grupo,a.nombre]));
+
+case "grupos":
+contenido="<h2>Grados y grupos</h2>"+tabla(["Grado","Grupo","Alumno"],datos.alumnos.map(a=>[a.grado,a.grupo,a.nombre]));
 break;
-case 'materias':
-contenido='<h2>Asignaturas</h2>'+tabla(['Asignatura','Grados'],[['Geografía','1°'],['Historia','1° y 2°'],['Formación Cívica y Ética','1°, 2° y 3°']]);
+
+case "materias":
+contenido="<h2>Asignaturas</h2>"+tabla(["Asignatura","Grados"],[
+["Geografía","1°"],
+["Historia","1° y 2°"],
+["Formación Cívica y Ética","1°, 2° y 3°"]
+]);
 break;
-case 'notas':
-contenido='<h2>Registro de calificaciones</h2>'+selector+materia+trimestre+'<label>Calificación (0 a 10)</label><input id="nota" type="number" min="0" max="10" step="0.1"><button onclick="agregarNota()">Guardar calificación</button><h3>Calificaciones registradas</h3>'+tabla(['Alumno','Materia','Trimestre','Nota'],datos.notas.map(n=>[n.alumno,n.materia,n.trimestre,n.nota]));
+
+case "notas":
+contenido='<h2>Registro de calificaciones</h2>'+selector+materia+trimestre+'<label>Calificación (0 a 10)</label><input id="nota" type="number" min="0" max="10" step="0.1"><button onclick="agregarNota()">Guardar calificación</button><h3>Calificaciones registradas</h3>'+tabla(["Alumno","Materia","Trimestre","Nota"],datos.notas.map(n=>[n.alumno,n.materia,n.trimestre,n.nota]));
 break;
-case 'asistencia':
-contenido='<h2>Control de asistencias</h2>'+selector+materia+'<label>Fecha</label><input type="date" id="fecha"><label>Estado</label><select id="estado">'+opciones(['Presente','Falta','Retardo','Justificada'])+'</select><button onclick="agregarAsistencia()">Guardar asistencia</button><h3>Registros</h3>'+tabla(['Alumno','Materia','Fecha','Estado'],datos.asistencia.map(a=>[a.alumno,a.materia,a.fecha,a.estado]));
+
+case "asistencia":
+contenido='<h2>Control de asistencias</h2>'+selector+materia+'<label>Fecha</label><input type="date" id="fecha"><label>Estado</label><select id="estadoAlumno">'+opciones(["Presente","Falta","Retardo","Justificada"])+'</select><button onclick="agregarAsistencia()">Guardar asistencia</button><h3>Registros</h3>'+tabla(["Alumno","Materia","Fecha","Estado"],datos.asistencia.map(a=>[a.alumno,a.materia,a.fecha,a.estado]));
 break;
-case 'trimestres':
-contenido='<h2>Trimestres</h2>'+tabla(['Periodo','Calificaciones registradas'],['1','2','3'].map(t=>['Trimestre '+t,datos.notas.filter(n=>n.trimestre===t).length]));
+
+case "trimestres":
+contenido="<h2>Trimestres</h2>"+tabla(["Periodo","Calificaciones registradas"],["1","2","3"].map(t=>["Trimestre "+t,datos.notas.filter(n=>n.trimestre===t).length]));
 break;
-case 'bitacora':
-contenido='<h2>Bitácora docente</h2><label>Fecha</label><input type="date" id="fecha"><label>Observaciones ficticias</label><textarea id="observacion"></textarea><button onclick="agregarBitacora()">Guardar observación</button><h3>Observaciones</h3>'+tabla(['Fecha','Observación'],datos.bitacora.map(b=>[b.fecha,b.texto]));
+
+case "bitacora":
+contenido='<h2>Bitácora docente</h2><label>Fecha</label><input type="date" id="fecha"><label>Observaciones ficticias</label><textarea id="observacion"></textarea><button onclick="agregarBitacora()">Guardar observación</button><h3>Observaciones</h3>'+tabla(["Fecha","Observación"],datos.bitacora.map(b=>[b.fecha,b.texto]));
 break;
-case 'reportes':
-contenido='<h2>Reporte académico</h2><p>Alumnos registrados: '+datos.alumnos.length+'</p>'+tabla(['Alumno','Promedio general','Faltas'],datos.alumnos.map(a=>{
+
+case "reportes":
+contenido="<h2>Reporte académico</h2><p>Alumnos registrados: "+datos.alumnos.length+"</p>"+tabla(["Alumno","Promedio general","Faltas"],datos.alumnos.map(a=>{
 const notas=datos.notas.filter(n=>n.alumno===a.nombre);
-const promedio=notas.length?(notas.reduce((s,n)=>s+n.nota,0)/notas.length).toFixed(2):'Sin notas';
-return [a.nombre,promedio,datos.asistencia.filter(x=>x.alumno===a.nombre&&x.estado==='Falta').length];
+const promedio=notas.length?(notas.reduce((s,n)=>s+n.nota,0)/notas.length).toFixed(2):"Sin notas";
+return [a.nombre,promedio,datos.asistencia.filter(x=>x.alumno===a.nombre&&x.estado==="Falta").length];
 }));
 break;
-case 'respaldos':
-contenido='<h2>Respaldos</h2><p>Los datos de prueba se guardan en este navegador. Puedes descargar una copia.</p><button onclick="exportar()">Descargar respaldo JSON</button>';
+
+case "respaldos":
+contenido='<h2>Respaldos</h2><p>Los registros se almacenan en Firebase. Puedes descargar una copia de seguridad.</p><button onclick="exportar()">Descargar respaldo JSON</button>';
 break;
+
 }
+
 panel.innerHTML=contenido;
-panel.scrollIntoView({behavior:'smooth'});
+panel.scrollIntoView({behavior:"smooth"});
+};
+
+window.agregarAlumno=function(){
+const nombre=valor("nombre");
+const grupo=valor("grupo");
+const grado=valor("grado");
+
+if(!nombre||!grupo)return alert("Completa los datos.");
+
+guardar("alumnos",d=>{
+if(d.alumnos.some(a=>a.nombre===nombre)){
+throw new Error("El alumno ya está registrado.");
 }
-function agregarAlumno(){
-const nombre=valor('nombre'),grupo=valor('grupo');
-if(!nombre||!grupo)return alert('Completa los datos.');
-if(datos.alumnos.some(a=>a.nombre===nombre))return alert('Usa un nombre ficticio diferente.');
-datos.alumnos.push({nombre,grado:valor('grado'),grupo});
-guardar();abrir('alumnos');
+d.alumnos.push({nombre,grado,grupo});
+});
+};
+
+window.agregarNota=function(){
+const alumno=valor("alumno");
+const texto=valor("nota");
+const nota=Number(texto);
+const materia=valor("materia");
+const trimestre=valor("trimestre");
+
+if(!alumno||!texto||!Number.isFinite(nota)||nota<0||nota>10){
+return alert("Verifica los datos.");
 }
-function agregarNota(){
-const alumno=valor('alumno'),texto=valor('nota'),nota=Number(texto);
-if(!alumno||!texto||!Number.isFinite(nota)||nota<0||nota>10)return alert('Verifica los datos.');
-const materia=valor('materia'),trimestre=valor('trimestre');
-datos.notas=datos.notas.filter(n=>!(n.alumno===alumno&&n.materia===materia&&n.trimestre===trimestre));
-datos.notas.push({alumno,materia,trimestre,nota});
-guardar();abrir('notas');
-}
-function agregarAsistencia(){
-const alumno=valor('alumno'),fecha=valor('fecha'),materia=valor('materia');
-if(!alumno||!fecha)return alert('Completa los datos.');
-datos.asistencia=datos.asistencia.filter(a=>!(a.alumno===alumno&&a.fecha===fecha&&a.materia===materia));
-datos.asistencia.push({alumno,fecha,materia,estado:valor('estado')});
-guardar();abrir('asistencia');
-}
-function agregarBitacora(){
-const fecha=valor('fecha'),texto=valor('observacion');
-if(!fecha||!texto)return alert('Completa los datos.');
-datos.bitacora.push({fecha,texto});
-guardar();abrir('bitacora');
-}
-function exportar(){
-const archivo=new Blob([JSON.stringify(datos,null,2)],{type:'application/json'});
-const enlace=document.createElement('a');
+
+guardar("notas",d=>{
+d.notas=d.notas.filter(n=>!(n.alumno===alumno&&n.materia===materia&&n.trimestre===trimestre));
+d.notas.push({alumno,materia,trimestre,nota});
+});
+};
+
+window.agregarAsistencia=function(){
+const alumno=valor("alumno");
+const fecha=valor("fecha");
+const materia=valor("materia");
+const estado=valor("estadoAlumno");
+
+if(!alumno||!fecha)return alert("Completa los datos.");
+
+guardar("asistencia",d=>{
+d.asistencia=d.asistencia.filter(a=>!(a.alumno===alumno&&a.fecha===fecha&&a.materia===materia));
+d.asistencia.push({alumno,fecha,materia,estado});
+});
+};
+
+window.agregarBitacora=function(){
+const fecha=valor("fecha");
+const texto=valor("observacion");
+
+if(!fecha||!texto)return alert("Completa los datos.");
+
+guardar("bitacora",d=>{
+d.bitacora.push({fecha,texto});
+});
+};
+
+window.exportar=function(){
+if(!autorizado()||!conectado)return alert("Verifica tu conexión.");
+
+const archivo=new Blob(
+[JSON.stringify(datos,null,2)],
+{type:"application/json"}
+);
+
+const enlace=document.createElement("a");
 enlace.href=URL.createObjectURL(archivo);
-enlace.download='respaldo-portal.json';
+enlace.download="respaldo-portal.json";
 enlace.click();
 setTimeout(()=>URL.revokeObjectURL(enlace.href),1000);
-}
+};
+
 </script>
 </body>
 </html>
