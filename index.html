@@ -1,19 +1,212 @@
 <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal de Calificaciones</title><style>
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:16px Arial,sans-serif;background:#f4f6fa;color:#14233e}header{background:#14233e;color:white;text-align:center;padding:24px;border-bottom:4px solid #c6a15b}main{max-width:1200px;margin:auto;padding:16px}section{background:white;padding:20px;border-radius:12px;margin:16px auto}#acceso{max-width:420px}.menu,.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}button{background:#14233e;color:white;border:0;border-radius:8px;padding:12px;cursor:pointer;font-size:15px;margin:3px}button:disabled{opacity:.5}.menu button{background:white;color:#14233e;border:1px solid #c6a15b;min-height:95px}.menu span{display:block;font-size:26px;margin-bottom:8px}input,select,textarea{width:100%;padding:11px;border:1px solid #bbc2ce;border-radius:6px;font:inherit;margin:5px 0 12px}label{display:block}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px;border-bottom:1px solid #ddd}th{background:#14233e;color:white}.tabla{overflow:auto}.aviso{background:#fff4d8;padding:12px;border-radius:8px}#estado{background:#edf3f9;padding:12px}footer{text-align:center;padding:20px;color:#666}.rojo{background:#8b3030}@media(max-width:480px){header h1{font-size:26px}.menu{grid-template-columns:repeat(2,1fr)}section{padding:12px}}
-</style></head><body><header><h1>Portal de Calificaciones</h1><p>Lic. Deyaneira Rosaura López Ávila</p><p>Gestión y seguimiento académico</p></header><section id="acceso"><h2>Bienvenida, maestra</h2><p>Acceso exclusivo docente</p><form id="login"><label>Correo electrónico<input id="correo" type="email" autocomplete="username" required></label><label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label><button id="entrar" disabled>Iniciar sesión</button></form><p id="mensaje" role="status">Conectando con Firebase...</p></section><main id="principal" hidden><h2>Bienvenida, maestra</h2><button id="salir" class="rojo">Cerrar sesión</button><p id="estado" role="status"></p><p class="aviso">Versión de prueba 2.1. Utilizar únicamente datos ficticios.</p><nav class="menu" id="menu"></nav><section id="panel"></section></main><footer>Portal docente | Versión de prueba 2.1</footer><script type="module">
+</style></head><body><header><h1>Portal de Calificaciones</h1><p>Lic. Deyaneira Rosaura López Ávila</p><p>Gestión y seguimiento académico</p></header><section id="acceso"><h2>Bienvenida, maestra</h2><p>Acceso exclusivo docente</p><form id="login"><label>Correo electrónico<input id="correo" type="email" autocomplete="username" required></label><label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label><button id="entrar" disabled>Iniciar sesión</button></form><div id="migracion" hidden><p>La versión anterior se conserva. Copia tus datos ficticios a la nueva versión.</p><button id="migrar">Copiar registros anteriores</button></div><button id="salirAcceso" class="rojo" hidden>Cerrar sesión</button><p id="mensaje" role="status">Conectando con Firebase...</p></section><main id="principal" hidden><h2>Bienvenida, maestra</h2><button id="salir" class="rojo">Cerrar sesión</button><p id="estado" role="status"></p><p class="aviso">Versión de prueba 3.0. Utilizar únicamente datos ficticios.</p><nav class="menu" id="menu"></nav><section id="panel"></section></main><footer>Portal docente | Versión de prueba 3.0</footer><script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-import {getFirestore,doc,onSnapshot,runTransaction} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-const app=initializeApp({apiKey:'AIzaSyC2uUo03ZaquKdLgWy1RBL3t0cu30Camnw',authDomain:'portal-de-calificaciones-f5504.firebaseapp.com',projectId:'portal-de-calificaciones-f5504',storageBucket:'portal-de-calificaciones-f5504.firebasestorage.app',messagingSenderId:'772527440116',appId:'1:772527440116:web:769eb1c561f96dd2bc5ea1'}),auth=getAuth(app),db=getFirestore(app),uid='VluJm7HKYngi9FQws4LYGrednVr2';
-const $=id=>document.getElementById(id), panel=$('panel'), empty=()=>({alumnos:[],notas:[],asistencia:[],bitacora:[]}), materias=['Geografía','Historia','Formación Cívica y Ética'], grados=['1°','2°','3°'], estados=['Presente','Falta','Retardo','Justificada'];let datos=empty(),ref=null,stop=null,online=false,busy=false,version=0,session=0,view='alumnos',fg='',fp='',fm='',ft='',editing=null;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const opt=(arr,sel='')=>arr.map(x=>`<option ${x===sel?'selected':''}>${esc(x)}</option>`).join('');const val=id=>$(id).value.trim();const field=(label,id,arr,sel='')=>`<label>${label}<select id="${id}">${opt(arr,sel)}</select></label>`;const input=(label,id,value='',type='text')=>`<label>${label}<input id="${id}" type="${type}" value="${esc(value)}"></label>`;const table=(heads,rows)=>`<div class="tabla"><table><thead><tr>${heads.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;const allowed=(a,m)=>m===materias[0]?a.grado==='1°':materias.includes(m)&&grados.includes(a.grado);const list=()=>datos.alumnos.filter(a=>(!fg||a.grado===fg)&&(!fp||a.grupo===fp));const names=()=>list().map(a=>a.nombre);const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-$('login').onsubmit=async e=>{e.preventDefault();$('entrar').disabled=true;try{await setPersistence(auth,browserSessionPersistence);await signInWithEmailAndPassword(auth,val('correo'),$('clave').value)}catch{$('mensaje').textContent='No se pudo iniciar sesión. Verifica tus datos.'}finally{$('clave').value='';$('entrar').disabled=false}};$('salir').onclick=()=>{if(!busy)signOut(auth).catch(()=>alert('No se pudo cerrar sesión.'))};
-onAuthStateChanged(auth,u=>{const s=++session;stop?.();stop=null;ref=null;online=false;datos=empty();version=0;editing=null;fg=fp=fm=ft='';panel.innerHTML='';$('principal').hidden=true;$('acceso').hidden=false;$('entrar').disabled=false;if(!u){$('mensaje').textContent='Introduce tus datos de acceso.';return}if(u.uid!==uid){signOut(auth);return} $('mensaje').textContent='Cargando registros...';ref=doc(db,'portales',u.uid);stop=onSnapshot(ref,{includeMetadataChanges:true},snap=>{if(s!==session)return;if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){online=false;$('estado').textContent='Esperando conexión confirmada...';return}const first=$('principal').hidden;online=true;datos=snap.data()?.datos||empty();version=snap.data()?.version||0;$('principal').hidden=false;$('acceso').hidden=true;$('estado').textContent='Conectado con Firebase. Datos sincronizados.';if(first)open('alumnos');},()=>{if(s!==session)return;online=false;ref=null;datos=empty();panel.innerHTML='';$('principal').hidden=true;$('acceso').hidden=false;$('mensaje').textContent='No se pudo acceder a los registros.'})});
-async function save(fn){if(!online||busy||!ref||auth.currentUser?.uid!==uid)return alert('Verifica tu conexión.');const s=session,v=version,r=ref;let copy=JSON.parse(JSON.stringify(datos));try{fn(copy);validate(copy)}catch(e){return alert(e.message)}busy=true;$('principal').querySelectorAll('button').forEach(b=>b.disabled=true);try{await runTransaction(db,async t=>{const snap=await t.get(r);if((snap.data()?.version||0)!==v)throw Error('Los datos cambiaron.');t.set(r,{datos:copy,version:v+1})});if(s===session){if(version<=v+1){datos=copy;version=v+1}editing=null;render();$('estado').textContent='Registro guardado correctamente.'}}catch{alert('No se guardaron los cambios. Recarga y vuelve a intentar.')}finally{busy=false;$('principal').querySelectorAll('button').forEach(b=>b.disabled=false)}}
-function validate(d){const fail=()=>{throw Error('Datos o respaldo no válidos.')};if(!d||!['alumnos','notas','asistencia','bitacora'].every(k=>Array.isArray(d[k])))fail();const str=x=>typeof x==='string'&&x.trim().length>0;const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);if(!d.alumnos.every(a=>a&&str(a.nombre)&&grados.includes(a.grado)&&str(a.grupo)))fail();const n=new Set(d.alumnos.map(a=>a.nombre));if(n.size!==d.alumnos.length)fail();if(!d.notas.every(a=>a&&n.has(a.alumno)&&materias.includes(a.materia)&&['1','2','3'].includes(a.trimestre)&&typeof a.nota==='number'&&a.nota>=0&&a.nota<=10))fail();if(!d.asistencia.every(a=>a&&n.has(a.alumno)&&materias.includes(a.materia)&&date(a.fecha)&&estados.includes(a.estado)))fail();if(!d.bitacora.every(a=>a&&date(a.fecha)&&str(a.texto)))fail();if(new TextEncoder().encode(JSON.stringify(d)).length>700000)throw Error('El respaldo supera el límite de esta versión.');}
-const menu=[['alumnos','👥','Alumnos'],['grupos','🏫','Grados y grupos'],['materias','📚','Asignaturas'],['notas','📝','Calificaciones'],['asistencia','📅','Asistencias'],['trimestres','📋','Trimestres'],['bitacora','📒','Bitácora docente'],['reportes','📊','Reportes'],['exportar','📥','Exportar datos'],['respaldos','💾','Respaldos']];$('menu').innerHTML=menu.map(([k,i,t])=>`<button data-view="${k}"><span>${i}</span>${t}</button>`).join('');$('menu').onclick=e=>{const b=e.target.closest('button');if(b&&!busy)open(b.dataset.view)};function open(k){view=k;editing=null;render();panel.scrollIntoView({behavior:'smooth'})}function filters(){return `<div class="campos">${field('Grado','fg',['Todos',...grados],fg||'Todos')}${field('Grupo','fp',['Todos',...new Set(datos.alumnos.map(a=>a.grupo))],fp||'Todos')}</div>`}function bindFilters(){for(const [id,set] of [['fg',x=>fg=x],['fp',x=>fp=x],['fm',x=>fm=x],['ft',x=>ft=x]])if($(id))$(id).onchange=()=>{set(val(id)==='Todos'?'':val(id));render()}}
-function report(){return list().map(a=>{const ns=datos.notas.filter(n=>n.alumno===a.nombre&&(!fm||n.materia===fm)&&(!ft||n.trimestre===ft));return [a.nombre,a.grado,a.grupo,ns.length?(ns.reduce((s,n)=>s+n.nota,0)/ns.length).toFixed(2):'Sin notas',datos.asistencia.filter(x=>x.alumno===a.nombre&&x.estado==='Falta'&&(!fm||x.materia===fm)).length]})}
-function render(){const disponibles=fg?materias.filter(m=>allowed({grado:fg},m)):materias;if(fm&&!disponibles.includes(fm))fm='';let h='';const a=list(),ns=datos.notas.filter(n=>names().includes(n.alumno)&&(!fm||n.materia===fm)&&(!ft||n.trimestre===ft));switch(view){case 'alumnos':{const x=datos.alumnos.find(a=>a.nombre===editing);h='<h2>Registro de alumnos</h2>'+filters()+`<div class="campos">${input('Nombre ficticio','nombre',x?.nombre)}${field('Grado','grado',grados,x?.grado)}${input('Grupo','grupo',x?.grupo)}</div><button id="guardar">${x?'Guardar cambios':'Guardar alumno'}</button><button id="cancelar">Cancelar edición</button><h3>Lista de alumnos</h3>`+table(['Nombre','Grado','Grupo'],a.map(x=>[x.nombre,x.grado,x.grupo]))+field('Alumno para editar o eliminar','elegido',a.map(x=>x.nombre))+'<button id="editar">Editar</button><button id="eliminar" class="rojo">Eliminar</button>';break}case 'grupos':h='<h2>Grados y grupos</h2>'+filters()+table(['Grado','Grupo','Alumno'],a.map(x=>[x.grado,x.grupo,x.nombre]));break;case 'materias':h='<h2>Asignaturas</h2>'+table(['Asignatura','Grados'],[[materias[0],'1°'],[materias[1],'1°, 2° y 3°'],[materias[2],'1°, 2° y 3°']]);break;case 'notas':h='<h2>Calificaciones</h2>'+filters()+`<div class="campos">${field('Filtrar materia','fm',['Todos',...disponibles],fm||'Todos')}${field('Filtrar trimestre','ft',['Todos','1','2','3'],ft||'Todos')}</div><div class="campos">${field('Alumno','alumno',names())}${field('Asignatura','materia',disponibles,fm)}${field('Trimestre','trimestre',['1','2','3'],ft)}${input('Calificación (0 a 10)','nota','','number')}</div><button id="guardar">Guardar o actualizar calificación</button>`+table(['Alumno','Materia','Trimestre','Nota'],ns.map(n=>[n.alumno,n.materia,n.trimestre,n.nota]));break;case 'asistencia':h='<h2>Asistencia por grupo</h2>'+filters()+`<div class="campos">${field('Asignatura','materia',disponibles,fm)}${input('Fecha','fecha',today(),'date')}</div><button id="todos">Marcar todos presentes</button><div id="pase"></div><button id="guardar">Guardar asistencia del grupo</button><h3>Registros</h3>`+table(['Alumno','Materia','Fecha','Estado'],datos.asistencia.filter(x=>names().includes(x.alumno)).map(x=>[x.alumno,x.materia,x.fecha,x.estado]));break;case 'trimestres':h='<h2>Trimestres</h2>'+filters()+table(['Periodo','Calificaciones registradas'],['1','2','3'].map(t=>['Trimestre '+t,datos.notas.filter(n=>n.trimestre===t&&names().includes(n.alumno)).length]));break;case 'bitacora':h='<h2>Bitácora docente</h2>'+input('Fecha','fecha',today(),'date')+'<label>Observación ficticia<textarea id="observacion"></textarea></label><button id="guardar">Guardar observación</button>'+table(['Fecha','Observación'],datos.bitacora.map(b=>[b.fecha,b.texto]));break;case 'reportes':h='<h2>Reportes académicos</h2>'+filters()+field('Asignatura','fm',['Todos',...disponibles],fm||'Todos')+field('Trimestre (solo calificaciones)','ft',['Todos','1','2','3'],ft||'Todos')+field('Alumno individual (opcional)','individual',['Todos',...names()])+'<button id="imprimir">Imprimir reporte</button><div id="reporte">'+table(['Alumno','Grado','Grupo','Promedio','Faltas acumuladas'],report())+'</div>';break;case 'exportar':h='<h2>Exportar datos</h2><p>Archivos CSV compatibles con Excel.</p>'+['alumnos','notas','asistencia','bitacora'].map(k=>`<button data-csv="${k}">${k}</button>`).join('');break;case 'respaldos':h='<h2>Respaldos</h2><p>Guarda el archivo en un lugar privado. Restaurar reemplaza todos los registros actuales.</p><button id="descargar">Descargar respaldo JSON</button><label>Seleccionar respaldo<input id="archivo" type="file" accept=".json,application/json"></label><button id="restaurar" class="rojo">Restaurar respaldo</button>';break}panel.innerHTML=h;bindFilters();wire();}
-function wire(){const on=(id,fn)=>{if($(id))$(id).onclick=fn};if(view==='alumnos'){on('editar',()=>{editing=val('elegido');render()});on('cancelar',()=>{editing=null;render()});on('eliminar',()=>{const n=val('elegido');if(n&&confirm('¿Eliminar alumno y todas sus notas y asistencias?'))save(d=>{d.alumnos=d.alumnos.filter(a=>a.nombre!==n);d.notas=d.notas.filter(a=>a.alumno!==n);d.asistencia=d.asistencia.filter(a=>a.alumno!==n)})});on('guardar',()=>{const nombre=val('nombre'),grado=val('grado'),grupo=val('grupo').toUpperCase(),old=editing;if(!nombre||!grupo)return alert('Completa los datos.');save(d=>{if(d.alumnos.some(a=>a.nombre===nombre&&a.nombre!==old))throw Error('Nombre duplicado. Usa un identificador distinto.');if(old){const a=d.alumnos.find(a=>a.nombre===old);if(a.grado!==grado&&(d.notas.some(n=>n.alumno===old&&!allowed({grado},n.materia))||d.asistencia.some(n=>n.alumno===old&&!allowed({grado},n.materia))))throw Error('El cambio de grado no es compatible con los registros existentes.');Object.assign(a,{nombre,grado,grupo});for(const k of ['notas','asistencia'])d[k].forEach(a=>{if(a.alumno===old)a.alumno=nombre})}else d.alumnos.push({nombre,grado,grupo})})})}if(view==='notas')on('guardar',()=>{const alumno=val('alumno'),materia=val('materia'),trimestre=val('trimestre'),s=val('nota'),nota=Number(s),a=datos.alumnos.find(x=>x.nombre===alumno);if(!a||!allowed(a,materia)||!s||!Number.isFinite(nota)||nota<0||nota>10)return alert('Verifica alumno, asignatura y nota.');save(d=>{d.notas=d.notas.filter(n=>!(n.alumno===alumno&&n.materia===materia&&n.trimestre===trimestre));d.notas.push({alumno,materia,trimestre,nota})})});if(view==='asistencia'){let current=[];const draw=()=>{current=fg&&fp?list().filter(a=>allowed(a,val('materia'))):[];$('pase').innerHTML=current.length?current.map((a,i)=>field(esc(a.nombre),'p'+i,['Sin registrar',...estados],datos.asistencia.find(x=>x.alumno===a.nombre&&x.materia===val('materia')&&x.fecha===val('fecha'))?.estado||'Sin registrar')).join(''):'<p>Selecciona grado y grupo con alumnos de esta asignatura.</p>'};$('materia').onchange=draw;$('fecha').onchange=draw;draw();on('todos',()=>current.forEach((a,i)=>$('p'+i).value='Presente'));on('guardar',()=>{const materia=val('materia'),fecha=val('fecha'),rows=current.map((a,i)=>({alumno:a.nombre,materia,fecha,estado:val('p'+i)})).filter(a=>a.estado!=='Sin registrar');if(!fecha||!rows.length)return alert('Selecciona fecha y asistencias.');save(d=>{for(const a of rows){d.asistencia=d.asistencia.filter(x=>!(x.alumno===a.alumno&&x.materia===materia&&x.fecha===fecha));d.asistencia.push(a)}})})}if(view==='bitacora')on('guardar',()=>{const fecha=val('fecha'),texto=val('observacion');if(!fecha||!texto)return alert('Completa los datos.');save(d=>d.bitacora.push({fecha,texto}))});if(view==='reportes'){$('individual').onchange=()=>{$('reporte').innerHTML=table(['Alumno','Grado','Grupo','Promedio','Faltas acumuladas'],report().filter(r=>val('individual')==='Todos'||r[0]===val('individual')))};on('imprimir',()=>window.print())}if(view==='exportar')panel.querySelectorAll('[data-csv]').forEach(b=>b.onclick=()=>{if(!online)return alert('Sin conexión confirmada.');const k=b.dataset.csv,cols={alumnos:['nombre','grado','grupo'],notas:['alumno','materia','trimestre','nota'],asistencia:['alumno','materia','fecha','estado'],bitacora:['fecha','texto']}[k];const cell=x=>{let s=String(x??'');if(typeof x==='string'&&/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};download(k+'.csv','\ufeff'+[cols,...datos[k].map(a=>cols.map(c=>a[c]))].map(r=>r.map(cell).join(',')).join('\r\n'),'text/csv')});if(view==='respaldos'){on('descargar',()=>{if(online)download('respaldo-portal.json',JSON.stringify(datos,null,2),'application/json')});on('restaurar',async()=>{const f=$('archivo').files[0];if(!f||f.size>700000)return alert('Selecciona un respaldo válido.');try{const d=JSON.parse(await f.text());validate(d);if(confirm('¿Reemplazar todos los registros? Descarga primero una copia actual.'))save(x=>{for(const k of Object.keys(empty()))x[k]=d[k]})}catch(e){alert(e.message)}})}}
+import {getFirestore,doc,onSnapshot,runTransaction,getDocFromServer} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+const app=initializeApp({apiKey:'AIzaSyC2uUo03ZaquKdLgWy1RBL3t0cu30Camnw',authDomain:'portal-de-calificaciones-f5504.firebaseapp.com',projectId:'portal-de-calificaciones-f5504',storageBucket:'portal-de-calificaciones-f5504.firebasestorage.app',messagingSenderId:'772527440116',appId:'1:772527440116:web:769eb1c561f96dd2bc5ea1'});
+const auth=getAuth(app),db=getFirestore(app),uid='VluJm7HKYngi9FQws4LYGrednVr2';
+const $=id=>document.getElementById(id), panel=$('panel');
+const materias=['Geografía','Historia','Formación Cívica y Ética'], grados=['1°','2°','3°'], estados=['Presente','Falta','Retardo','Justificada'];
+const empty=()=>({alumnos:[],notas:[],asistencia:[],bitacora:[]});
+const clone=x=>JSON.parse(JSON.stringify(x));
+const size=x=>new TextEncoder().encode(JSON.stringify(x)).length;
+const newId=()=>crypto.randomUUID();
+const allowed=(a,m)=>!!a&&grados.includes(a.grado)&&materias.includes(m)&&(m!==materias[0]||a.grado==='1°');
+let datos=empty(),ref=null,legacyRef=null,stop=null,online=false,busy=false,version=0,session=0,loadToken=0,pending=null,parts={},partCache={};
+let view='alumnos',fg='',fp='',fm='',ft='',editing=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const opt=(arr,sel='')=>arr.map(o=>{const v=typeof o==='object'?o.value:o,l=typeof o==='object'?o.label:o;return `<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`}).join('');
+const val=id=>$(id).value.trim();
+const field=(label,id,arr,sel='')=>`<label>${esc(label)}<select id="${id}">${opt(arr,sel)}</select></label>`;
+const input=(label,id,value='',type='text')=>`<label>${esc(label)}<input id="${id}" type="${type}" ${type==='number'?'step="0.1" min="0" max="10"':''} value="${esc(value)}"></label>`;
+const table=(heads,rows)=>`<div class="tabla"><table><thead><tr>${heads.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const list=()=>datos.alumnos.filter(a=>(!fg||a.grado===fg)&&(!fp||a.grupo===fp));
+const ids=()=>new Set(list().map(a=>a.id));
+const student=(id,d=datos)=>d.alumnos.find(a=>a.id===id);
+const nameOf=id=>student(id)?.nombre||'Alumno no encontrado';
+const studentLabel=a=>a.nombre+' · '+a.grado+' '+a.grupo+' · '+a.id.slice(0,8);
+const studentOptions=(a=list())=>a.map(x=>({value:x.id,label:studentLabel(x)}));
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const str=x=>typeof x==='string'&&x.trim().length>0;
+const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.isNaN(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
+const validId=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x);
+function validate(d){
+ const fail=()=>{throw Error('Datos o respaldo no válidos.')};
+ if(!d||!['alumnos','notas','asistencia','bitacora'].every(k=>Array.isArray(d[k])))fail();
+ if(!d.alumnos.every(a=>a&&validId(a.id)&&str(a.nombre)&&a.nombre.length<=200&&grados.includes(a.grado)&&str(a.grupo)&&a.grupo.length<=30))fail();
+ const byId=new Map(d.alumnos.map(a=>[a.id,a]));
+ if(byId.size!==d.alumnos.length)fail();
+ if(!d.notas.every(n=>n&&allowed(byId.get(n.alumno),n.materia)&&['1','2','3'].includes(n.trimestre)&&typeof n.nota==='number'&&Number.isFinite(n.nota)&&n.nota>=0&&n.nota<=10))fail();
+ if(!d.asistencia.every(n=>n&&allowed(byId.get(n.alumno),n.materia)&&validDate(n.fecha)&&estados.includes(n.estado)))fail();
+ if(!d.bitacora.every(n=>n&&validDate(n.fecha)&&str(n.texto)&&n.texto.length<=10000))fail();
+ if(new Set(d.notas.map(n=>JSON.stringify([n.alumno,n.materia,n.trimestre]))).size!==d.notas.length)fail();
+ if(new Set(d.asistencia.map(n=>JSON.stringify([n.alumno,n.materia,n.fecha]))).size!==d.asistencia.length)fail();
+ return d;
+}
+function normalize(raw){
+ if(!raw||!['alumnos','notas','asistencia','bitacora'].every(k=>Array.isArray(raw[k])))throw Error('El archivo no es un respaldo válido.');
+ const old=raw.alumnos.some(a=>!a.id);
+ if(old&&raw.alumnos.some(a=>a.id))throw Error('El respaldo mezcla dos formatos.');
+ const map=new Map();
+ const alumnos=raw.alumnos.map(a=>{const id=old?newId():a.id; if(old&&map.has(a.nombre))throw Error('Nombres duplicados en el respaldo antiguo.');map.set(a.nombre,id);return {id,nombre:a.nombre,grado:a.grado,grupo:a.grupo}});
+ const link=n=>old?map.get(n.alumno):n.alumno;
+ return validate({alumnos,notas:raw.notas.map(n=>({alumno:link(n),materia:n.materia,trimestre:n.trimestre,nota:n.nota})),asistencia:raw.asistencia.map(n=>({alumno:link(n),materia:n.materia,fecha:n.fecha,estado:n.estado})),bitacora:raw.bitacora.map(b=>({fecha:b.fecha,texto:b.texto}))});
+}
+function partKey(n){let hash=0;for(const c of n.alumno)hash=(Math.imul(hash,31)+c.charCodeAt(0))|0;return n.fecha.slice(0,7)+'_'+((hash>>>0)%4)}
+function split(d){
+ const groups={};
+ for(const n of d.asistencia)(groups[partKey(n)]??=[]).push(n);
+ const core={alumnos:d.alumnos,notas:d.notas,bitacora:d.bitacora};
+ if(size(core)>600000||Object.keys(groups).length>200||Object.values(groups).some(rows=>size(rows)>600000))throw Error('Se alcanzó un límite de almacenamiento de esta versión. Descarga un respaldo.');
+ return {core,groups};
+}
+const partRef=k=>doc(db,'portales',uid,'asistencia_v3',k);
+function stage(t,d,previousParts,cache,newVersion){
+ const {core,groups}=split(d),index={};
+ let total=size(core),writes=1,changes={};
+ for(const [k,rows] of Object.entries(groups)){
+  if(previousParts[k]&&JSON.stringify(cache[k])===JSON.stringify(rows)){index[k]=previousParts[k];continue}
+  total+=size(rows);writes++;changes[k]=rows;index[k]=newVersion;
+ }
+ for(const k of Object.keys(previousParts))if(!groups[k])writes++;
+ if(writes>400||total>6500000)throw Error('La operación es demasiado grande. Conserva el respaldo y solicita ayuda.');
+ for(const [k,rows] of Object.entries(changes))t.set(partRef(k),{version:newVersion,rows});
+ for(const k of Object.keys(previousParts))if(!groups[k])t.delete(partRef(k));
+ t.set(ref,{schema:3,version:newVersion,core,parts:index});
+ return {index,groups};
+}
+function setBusy(v){busy=v;document.querySelectorAll('#principal button,#principal select,#principal input,#principal textarea,#migrar').forEach(e=>e.disabled=v)}
+function reset(){online=false;busy=false;version=0;parts={};partCache={};datos=empty();pending=null;loadToken++;editing=null;view='alumnos';fg=fp=fm=ft='';panel.innerHTML='';$('principal').hidden=true;$('acceso').hidden=false;$('login').hidden=false;$('migracion').hidden=true;$('salirAcceso').hidden=true}
+$('login').onsubmit=async e=>{e.preventDefault();$('entrar').disabled=true;try{await setPersistence(auth,browserSessionPersistence);await signInWithEmailAndPassword(auth,val('correo'),$('clave').value)}catch{$('mensaje').textContent='No se pudo iniciar sesión. Verifica tus datos.'}finally{$('clave').value='';$('entrar').disabled=false}};
+function salir(){if(!busy)signOut(auth).catch(()=>alert('No se pudo cerrar sesión.'))}
+$('salir').onclick=salir;$('salirAcceso').onclick=salir;
+onAuthStateChanged(auth,u=>{
+ const s=++session;stop?.();stop=null;ref=null;legacyRef=null;reset();$('entrar').disabled=false;
+ if(!u){$('mensaje').textContent='Introduce tus datos de acceso.';return}
+ if(u.uid!==uid){signOut(auth);return}
+ $('login').hidden=true;$('salirAcceso').hidden=false;$('mensaje').textContent='Cargando registros...';
+ legacyRef=doc(db,'portales',uid);ref=doc(db,'portales',uid,'versiones','v3');
+ stop=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+  if(s!==session)return;
+  if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){online=false;$('estado').textContent='Esperando conexión confirmada...';return}
+  if(busy){pending=snap;return}
+  applySnapshot(snap,s);
+ },()=>{if(s!==session)return;online=false;loadToken++;$('principal').hidden=true;$('acceso').hidden=false;$('login').hidden=true;$('salirAcceso').hidden=false;$('mensaje').textContent='No se pudo acceder a los registros. Revisa los permisos.'});
+});
+async function applySnapshot(snap,s){
+ if(s!==session)return;
+ if((snap.exists()&&snap.data().version<version)||(!snap.exists()&&version>0))return;
+ const token=++loadToken;online=false;
+ if(!snap.exists()){
+  $('principal').hidden=true;$('acceso').hidden=false;$('login').hidden=true;$('salirAcceso').hidden=false;$('migracion').hidden=false;
+  $('mensaje').textContent='La versión 3.0 necesita copiar los registros anteriores una sola vez.';return;
+ }
+ try{
+  let current=snap;
+  for(let attempt=0;attempt<3;attempt++){
+   const root=current.data(),next=root.parts||{};
+   if(root.schema!==3||!Number.isInteger(root.version)||!root.core||Object.keys(next).length>200||Object.keys(next).some(k=>!/^\d{4}-\d{2}_[0-3]$/.test(k)))throw Error('Formato desconocido.');
+   const cache={};let mismatch=false;
+   await Promise.all(Object.entries(next).map(async ([k,v])=>{
+    if(parts[k]===v&&partCache[k]){cache[k]=partCache[k];return}
+    const docSnap=await getDocFromServer(partRef(k));
+    if(!docSnap.exists()||docSnap.data().version!==v){mismatch=true;return}
+    cache[k]=docSnap.data().rows;
+   }));
+   if(s!==session||token!==loadToken)return;
+   if(mismatch){current=await getDocFromServer(ref);continue}
+   if(s!==session||token!==loadToken||root.version<version)return;
+   const d=validate({...root.core,asistencia:Object.values(cache).flat()});
+   const changed=version!==root.version||$('principal').hidden;
+   datos=d;parts=next;partCache=cache;version=root.version;online=true;
+   $('acceso').hidden=true;$('migracion').hidden=true;$('principal').hidden=false;
+   $('estado').textContent='Conectado con Firebase. Datos sincronizados.';
+   if(changed){editing=null;render()}
+   return;
+  }
+  throw Error('Los registros cambiaron durante la lectura.');
+ }catch(e){if(s!==session||token!==loadToken)return;online=false;$('principal').hidden=true;$('acceso').hidden=false;$('login').hidden=true;$('salirAcceso').hidden=false;$('mensaje').textContent='No se pudieron cargar los datos. Actualiza la página e inténtalo de nuevo.'}
+}
+$('migrar').onclick=async()=>{
+ if(busy||!ref||auth.currentUser?.uid!==uid)return;
+ if(!confirm('¿Copiar los registros de la versión anterior a la 3.0? La copia anterior se conservará sin cambios.'))return;
+ const s=session;setBusy(true);$('mensaje').textContent='Copiando registros...';
+ try{
+  await runTransaction(db,async t=>{
+   const v3=await t.get(ref),old=await t.get(legacyRef);
+   if(v3.exists())return;
+   const data=old.exists()?old.data().datos:empty();
+   const normalized=normalize(data);stage(t,normalized,{}, {},1);
+  });
+  if(s===session){const snap=await getDocFromServer(ref);await applySnapshot(snap,s)}
+ }catch(e){if(s===session)$('mensaje').textContent='No se pudo copiar. Los datos anteriores no se modificaron. '+e.message}
+ finally{if(s===session){setBusy(false);if(pending){const p=pending;pending=null;applySnapshot(p,s)}}}
+};
+async function save(fn){
+ if(!online||busy||!ref||auth.currentUser?.uid!==uid)return alert('Verifica tu conexión y espera la sincronización.');
+ const s=session,v=version,r=ref,previous=parts,cache=partCache,copy=clone(datos);
+ try{fn(copy);validate(copy)}catch(e){return alert(e.message)}
+ setBusy(true);$('estado').textContent='Guardando en Firebase...';
+ try{
+  const result=await runTransaction(db,async t=>{
+   const snap=await t.get(r);
+   if(!snap.exists()||snap.data().version!==v)throw Error('Los registros cambiaron en otro dispositivo.');
+   return stage(t,copy,previous,cache,v+1);
+  });
+  if(s===session){datos=copy;parts=result.index;partCache=result.groups;version=v+1;editing=null;render();$('estado').textContent='Registro guardado correctamente.'}
+ }catch(e){if(s===session){alert('No se guardaron los cambios. '+e.message);$('estado').textContent='Cambios no guardados. Actualiza y vuelve a intentar.'}}
+ finally{if(s===session){setBusy(false);if(pending){const p=pending;pending=null;applySnapshot(p,s)}else{try{const p=await getDocFromServer(r);if(s===session&&!busy)applySnapshot(p,s)}catch{online=false;$('estado').textContent='Sin conexión confirmada.'}}}}
+}
+const menu=[['alumnos','👥','Alumnos'],['grupos','🏫','Grados y grupos'],['materias','📚','Asignaturas'],['notas','📝','Calificaciones'],['asistencia','📅','Asistencias'],['trimestres','📋','Trimestres'],['bitacora','📒','Bitácora docente'],['reportes','📊','Reportes'],['exportar','📥','Exportar datos'],['respaldos','💾','Respaldos']];
+$('menu').innerHTML=menu.map(([k,i,t])=>`<button data-view="${k}"><span>${i}</span>${t}</button>`).join('');
+$('menu').onclick=e=>{const b=e.target.closest('button');if(b&&!busy){view=b.dataset.view;editing=null;render();panel.scrollIntoView({behavior:'smooth'})}};
+function filters(){return `<div class="campos">${field('Grado','fg',['Todos',...grados],fg||'Todos')}${field('Grupo','fp',['Todos',...new Set(datos.alumnos.filter(a=>!fg||a.grado===fg).map(a=>a.grupo))],fp||'Todos')}</div>`}
+function bindFilters(){for(const [id,set] of [['fg',x=>{fg=x;fp=''}],['fp',x=>fp=x],['fm',x=>fm=x],['ft',x=>ft=x]])if($(id))$(id).onchange=()=>{set(val(id)==='Todos'?'':val(id));editing=null;render()}}
+function report(){return list().map(a=>{const ns=datos.notas.filter(n=>n.alumno===a.id&&(!fm||n.materia===fm)&&(!ft||n.trimestre===ft));const avg=ns.length?ns.reduce((s,n)=>s+n.nota,0)/ns.length:null;return {id:a.id,row:[a.nombre,a.grado,a.grupo,avg===null?'Sin notas':avg.toFixed(2),datos.asistencia.filter(x=>x.alumno===a.id&&x.estado==='Falta'&&(!fm||x.materia===fm)).length,avg===null?'Sin evaluación':avg<6?'En riesgo':'Regular']}})}
+const reportHeads=['Alumno','Grado','Grupo','Promedio','Faltas acumuladas','Seguimiento'];
+function render(){
+ const disponibles=fg?materias.filter(m=>allowed({grado:fg},m)):materias;if(fm&&!disponibles.includes(fm))fm='';
+ const a=list(),idset=ids(),ns=datos.notas.filter(n=>idset.has(n.alumno)&&(!fm||n.materia===fm)&&(!ft||n.trimestre===ft));let h='';
+ switch(view){
+ case 'alumnos':{const x=student(editing);h='<h2>Registro de alumnos</h2>'+filters()+`<div class="campos">${input('Nombre ficticio','nombre',x?.nombre)}${field('Grado','grado',grados,x?.grado)}${input('Grupo','grupo',x?.grupo)}</div><button id="guardar">${x?'Guardar cambios':'Guardar alumno'}</button>`+(x?'<button id="cancelar">Cancelar edición</button>':'')+'<h3>Lista de alumnos</h3>'+table(['Nombre','Grado','Grupo','ID'],a.map(x=>[x.nombre,x.grado,x.grupo,x.id.slice(0,8)]))+field('Alumno para editar o eliminar','elegido',studentOptions(a))+'<button id="editar">Editar</button><button id="eliminar" class="rojo">Eliminar</button>';break}
+ case 'grupos':h='<h2>Grados y grupos</h2>'+filters()+table(['Grado','Grupo','Alumno','ID'],a.map(x=>[x.grado,x.grupo,x.nombre,x.id.slice(0,8)]));break;
+ case 'materias':h='<h2>Asignaturas</h2>'+table(['Asignatura','Grados'],[[materias[0],'1°'],[materias[1],'1°, 2° y 3°'],[materias[2],'1°, 2° y 3°']]);break;
+ case 'notas':h='<h2>Calificaciones</h2>'+filters()+`<div class="campos">${field('Filtrar materia','fm',['Todos',...disponibles],fm||'Todos')}${field('Filtrar trimestre','ft',['Todos','1','2','3'],ft||'Todos')}</div><div class="campos">${field('Alumno','alumno',studentOptions(a))}${field('Asignatura','materia',disponibles,fm)}${field('Trimestre','trimestre',['1','2','3'],ft)}${input('Calificación (0 a 10)','nota','','number')}</div><button id="guardar">Guardar o actualizar calificación</button>`+table(['Alumno','Materia','Trimestre','Nota'],ns.map(n=>[nameOf(n.alumno),n.materia,n.trimestre,n.nota]));break;
+ case 'asistencia':h='<h2>Asistencia por grupo</h2>'+filters()+`<div class="campos">${field('Asignatura','materia',disponibles,fm)}${input('Fecha','fecha',today(),'date')}</div><button id="todos">Marcar todos presentes</button><div id="pase"></div><button id="guardar">Guardar asistencia del grupo</button><h3>Registros</h3>`+table(['Alumno','Materia','Fecha','Estado'],datos.asistencia.filter(x=>idset.has(x.alumno)).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,200).map(x=>[nameOf(x.alumno),x.materia,x.fecha,x.estado]))+'<p>Se muestran hasta 200 registros recientes. Exporta los datos para consultar todos.</p>';break;
+ case 'trimestres':h='<h2>Trimestres</h2>'+filters()+table(['Periodo','Calificaciones registradas'],['1','2','3'].map(t=>['Trimestre '+t,datos.notas.filter(n=>n.trimestre===t&&idset.has(n.alumno)).length]));break;
+ case 'bitacora':h='<h2>Bitácora docente</h2>'+input('Fecha','fecha',today(),'date')+'<label>Observación ficticia<textarea id="observacion" maxlength="10000"></textarea></label><button id="guardar">Guardar observación</button>'+table(['Fecha','Observación'],datos.bitacora.map(b=>[b.fecha,b.texto]));break;
+ case 'reportes':h='<h2>Reportes académicos</h2>'+filters()+field('Asignatura','fm',['Todos',...disponibles],fm||'Todos')+field('Trimestre (solo calificaciones)','ft',['Todos','1','2','3'],ft||'Todos')+field('Alumno individual (opcional)','individual',[{value:'',label:'Todos'},...studentOptions(a)])+'<button id="imprimir">Imprimir reporte</button><div id="reporte">'+table(reportHeads,report().map(x=>x.row))+'</div>';break;
+ case 'exportar':h='<h2>Exportar datos</h2><p>Archivos CSV compatibles con Excel. Incluyen el identificador completo cuando corresponde.</p>'+[['alumnos','Alumnos'],['notas','Calificaciones'],['asistencia','Asistencias'],['bitacora','Bitácora']].map(([k,l])=>`<button data-csv="${k}">${l}</button>`).join('');break;
+ case 'respaldos':h='<h2>Respaldos</h2><p>Guarda el archivo en un lugar privado. Restaurar reemplaza todos los registros de la versión 3.0. La copia anterior no se modifica.</p><button id="descargar">Descargar respaldo JSON</button><label>Seleccionar respaldo<input id="archivo" type="file" accept=".json,application/json"></label><button id="restaurar" class="rojo">Restaurar respaldo</button>';break;
+ }
+ panel.innerHTML=h;bindFilters();wire();
+}
+function wire(){
+ const on=(id,fn)=>{if($(id))$(id).onclick=fn};
+ if(view==='alumnos'){
+  on('editar',()=>{editing=val('elegido');if(editing)render()});on('cancelar',()=>{editing=null;render()});
+  on('eliminar',()=>{const id=val('elegido');if(id&&confirm('¿Eliminar '+studentLabel(student(id))+' y todas sus notas y asistencias?'))save(d=>{d.alumnos=d.alumnos.filter(a=>a.id!==id);d.notas=d.notas.filter(a=>a.alumno!==id);d.asistencia=d.asistencia.filter(a=>a.alumno!==id)})});
+  on('guardar',()=>{const nombre=val('nombre'),grado=val('grado'),grupo=val('grupo').toUpperCase(),old=editing;if(!nombre||!grupo)return alert('Completa los datos.');save(d=>{if(old){const a=student(old,d);if(!a)throw Error('No se encontró el alumno.');if(d.notas.some(n=>n.alumno===old&&!allowed({grado},n.materia))||d.asistencia.some(n=>n.alumno===old&&!allowed({grado},n.materia)))throw Error('El cambio de grado no es compatible con los registros existentes.');Object.assign(a,{nombre,grado,grupo})}else d.alumnos.push({id:newId(),nombre,grado,grupo})})});
+ }
+ if(view==='notas'){
+  const update=()=>{const a=student(val('alumno')),m=$( 'materia').value;const opts=a?materias.filter(x=>allowed(a,x)):fg?materias.filter(x=>allowed({grado:fg},x)):materias;$('materia').innerHTML=opt(opts,m);const n=datos.notas.find(x=>x.alumno===val('alumno')&&x.materia===val('materia')&&x.trimestre===val('trimestre'));$('nota').value=n?.nota??''};
+  $('alumno').onchange=update;$('materia').onchange=update;$('trimestre').onchange=update;update();
+  on('guardar',()=>{const alumno=val('alumno'),materia=val('materia'),trimestre=val('trimestre'),s=val('nota'),nota=Number(s);if(!allowed(student(alumno),materia)||!s||!Number.isFinite(nota)||nota<0||nota>10)return alert('Verifica alumno, asignatura y nota.');save(d=>{d.notas=d.notas.filter(n=>!(n.alumno===alumno&&n.materia===materia&&n.trimestre===trimestre));d.notas.push({alumno,materia,trimestre,nota})})});
+ }
+ if(view==='asistencia'){
+  let current=[];const draw=()=>{current=fg&&fp?list().filter(a=>allowed(a,val('materia'))):[];$('pase').innerHTML=current.length?current.map((a,i)=>field(studentLabel(a),'p'+i,['Sin registrar',...estados],datos.asistencia.find(x=>x.alumno===a.id&&x.materia===val('materia')&&x.fecha===val('fecha'))?.estado||'Sin registrar')).join(''):'<p>Selecciona grado y grupo con alumnos de esta asignatura.</p>'};
+  $('materia').onchange=draw;$('fecha').onchange=draw;draw();on('todos',()=>current.forEach((a,i)=>$('p'+i).value='Presente'));
+  on('guardar',()=>{const materia=val('materia'),fecha=val('fecha'),rows=current.map((a,i)=>({alumno:a.id,materia,fecha,estado:val('p'+i)})).filter(a=>a.estado!=='Sin registrar');if(!validDate(fecha)||!rows.length)return alert('Selecciona fecha y asistencias.');save(d=>{for(const a of rows){d.asistencia=d.asistencia.filter(x=>!(x.alumno===a.alumno&&x.materia===materia&&x.fecha===fecha));d.asistencia.push(a)}})});
+ }
+ if(view==='bitacora')on('guardar',()=>{const fecha=val('fecha'),texto=val('observacion');if(!validDate(fecha)||!texto)return alert('Completa los datos.');save(d=>d.bitacora.push({fecha,texto}))});
+ if(view==='reportes'){$('individual').onchange=()=>{$('reporte').innerHTML=table(reportHeads,report().filter(r=>!val('individual')||r.id===val('individual')).map(r=>r.row))};on('imprimir',()=>window.print())}
+ if(view==='exportar')panel.querySelectorAll('[data-csv]').forEach(b=>b.onclick=()=>{if(!online)return alert('Sin conexión confirmada.');const k=b.dataset.csv,cols={alumnos:['id','nombre','grado','grupo'],notas:['id_alumno','nombre','materia','trimestre','nota'],asistencia:['id_alumno','nombre','materia','fecha','estado'],bitacora:['fecha','texto']}[k];const data=datos[k].map(a=>k==='notas'||k==='asistencia'?{...a,id_alumno:a.alumno,nombre:nameOf(a.alumno)}:a);const cell=x=>{let s=String(x??'');if(typeof x==='string'&&/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};download(k+'.csv','\ufeff'+[cols,...data.map(a=>cols.map(c=>a[c]))].map(r=>r.map(cell).join(',')).join('\r\n'),'text/csv')});
+ if(view==='respaldos'){
+  on('descargar',()=>{if(!online)return alert('Sin conexión confirmada.');download('respaldo-portal-v3.json',JSON.stringify({schema:3,...datos},null,2),'application/json')});
+  on('restaurar',async()=>{const f=$('archivo').files[0],v=version,s=session;if(!f||f.size>15000000)return alert('Selecciona un respaldo válido de hasta 15 MB.');try{const d=normalize(JSON.parse(await f.text()));if(s!==session||v!==version||!online)return alert('Los datos cambiaron. Vuelve a seleccionar el archivo.');if(confirm('¿Reemplazar todos los registros de la versión 3.0? Descarga primero una copia actual.'))save(x=>Object.assign(x,d))}catch(e){alert(e.message)}});
+ }
+}
 function download(name,content,type){const u=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+
 </script><style>@media print{header,.menu,#salir,#estado,.aviso,footer,#panel button,#panel label{display:none!important}body,section{background:white}main{padding:0}}</style></body></html>
